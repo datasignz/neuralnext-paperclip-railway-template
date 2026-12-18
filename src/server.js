@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
@@ -102,6 +103,7 @@ function setupHtml() {
       pre, .block { background:#1a1a1a; border:1px solid #2d2d2d; border-radius:8px; padding:12px 14px; font-size:13px; display:block; overflow:auto; margin:0; color:#d8d8d8; }
       pre { font-family: ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; }
       .muted { color:#9ca3af; font-size:14px; }
+      input[type="password"] { width:100%; background:#1a1a1a; color:#fff; border:1px solid #404040; border-radius:8px; padding:10px 12px; font:inherit; }
       a { color:#a5b4fc; text-decoration:none; }
       a:hover { text-decoration:underline; }
       .invite-link { display:inline-block; word-break:break-all; font-family:ui-monospace, monospace; font-size:13px; }
@@ -148,7 +150,12 @@ function setupHtml() {
         <div class="step-num">Step 2 — First admin (required)</div>
         <div class="step-title">Create admin invite</div>
         <p class="muted" style="margin:0 0 10px 0; font-size:13px;">Generate a one-time invite URL and open it to create the first admin account.</p>
-        <div class="row"><button id="bootstrap">Generate admin invite URL</button></div>
+        <div class="row">
+          <label class="label" for="bootstrapToken">Staging setup token</label>
+          <input id="bootstrapToken" type="password" autocomplete="off" spellcheck="false" />
+          <p class="muted" style="margin:8px 0 0 0;font-size:13px;">Set PAPERCLIP_BOOTSTRAP_TOKEN on this staging Paperclip service, then enter it here. This page does not save the token.</p>
+        </div>
+        <div class="row"><button id="bootstrap" type="button">Generate admin invite URL</button></div>
         <div class="row" id="inviteRow" style="display:none;">
           <div class="label">Invite URL</div>
           <a id="invite" href="#" target="_blank" rel="noopener" class="invite-link block"></a>
@@ -168,6 +175,7 @@ function setupHtml() {
       const inviteEl = document.getElementById("invite");
       const inviteRow = document.getElementById("inviteRow");
       const button = document.getElementById("bootstrap");
+      const bootstrapTokenEl = document.getElementById("bootstrapToken");
       const codexBtn = document.getElementById("codexLogin");
       const codexButtonRow = document.getElementById("codexButtonRow");
       const codexOutput = document.getElementById("codexOutput");
@@ -245,11 +253,20 @@ function setupHtml() {
       }
 
       button.onclick = async () => {
+        const bootstrapToken = bootstrapTokenEl.value.trim();
+        if (!bootstrapToken) {
+          outputEl.textContent = "Enter the staging setup token first.";
+          return;
+        }
         button.disabled = true;
         outputEl.textContent = "Generating invite...";
         inviteRow.style.display = "none";
         try {
-          const res = await fetch("/setup/api/bootstrap", { method: "POST" });
+          const res = await fetch("/setup/api/bootstrap", {
+            method: "POST",
+            cache: "no-store",
+            headers: { "x-paperclip-bootstrap-token": bootstrapToken },
+          });
           const j = await res.json();
           outputEl.textContent = j.output || JSON.stringify(j, null, 2);
           if (j.inviteUrl) {
@@ -260,6 +277,7 @@ function setupHtml() {
         } catch (err) {
           outputEl.textContent = String(err);
         } finally {
+          bootstrapTokenEl.value = "";
           button.disabled = false;
           refreshHealth();
         }
@@ -400,6 +418,20 @@ app.get("/setup/api/status", async (_req, res) => {
 });
 
 app.post("/setup/api/bootstrap", async (req, res) => {
+  const expected = process.env.PAPERCLIP_BOOTSTRAP_TOKEN?.trim();
+  const supplied = req.get("x-paperclip-bootstrap-token")?.trim() ?? "";
+  if (!expected) {
+    res.status(503).json({ ok: false, error: "admin_bootstrap_disabled" });
+    return;
+  }
+  const expectedBytes = Buffer.from(expected, "utf8");
+  const suppliedBytes = Buffer.from(supplied, "utf8");
+  const authorized = suppliedBytes.length === expectedBytes.length && timingSafeEqual(suppliedBytes, expectedBytes);
+  if (!authorized) {
+    res.status(403).json({ ok: false, error: "invalid_bootstrap_token" });
+    return;
+  }
+  res.set("Cache-Control", "no-store");
   const baseUrl = buildBaseUrl(req);
   const result = await runBootstrap(baseUrl);
   res.status(result.ok ? 200 : 500).json(result);
