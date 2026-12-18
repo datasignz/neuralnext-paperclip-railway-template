@@ -8,8 +8,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
 
-ARG PAPERCLIP_REPO=https://github.com/paperclipai/paperclip.git
-ARG PAPERCLIP_REF=v2026.722.0
+# Staging build target: tested NeuralNext Gemini MCP adapter fork.
+ARG PAPERCLIP_REPO=https://github.com/datasignz/paperclip.git
+ARG PAPERCLIP_REF=codex/gemini-cli-mcp-v722
 
 WORKDIR /paperclip
 RUN git clone --depth 1 --branch "${PAPERCLIP_REF}" "${PAPERCLIP_REPO}" .
