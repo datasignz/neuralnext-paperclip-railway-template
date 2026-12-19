@@ -72,7 +72,7 @@ export async function prepareGeminiMcpSettings(env, fileSystem = fs) {
   await fileSystem.mkdir(path.dirname(userSettingsPath), { recursive: true, mode: 0o700 });
   await fileSystem.writeFile(
     userSettingsPath,
-    \`\${JSON.stringify(mergeSettings(userSettings, paperclipSettings), null, 2)}\\n\`,
+    JSON.stringify(mergeSettings(userSettings, paperclipSettings), null, 2) + "\n",
     { mode: 0o600 },
   );
   await fileSystem.chmod(userSettingsPath, 0o600);
