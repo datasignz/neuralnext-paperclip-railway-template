@@ -76,12 +76,12 @@ ARG ANTIGRAVITY_CLI_SHA256=5aa8b7ef5fe9c5d008bfceeb9db6ad9519f5a4be4b32d15711e59
 ENV AGY_CLI_DISABLE_AUTO_UPDATE=true
 RUN set -eux; \
     curl --fail --silent --show-error --location --retry 2 --connect-timeout 15 --max-time 180 \
-      "https://github.com/google-antigravity/antigravity-cli/releases/download/\${ANTIGRAVITY_CLI_VERSION}/agy_cli_linux_x64.tar.gz" \
+      "https://github.com/google-antigravity/antigravity-cli/releases/download/${ANTIGRAVITY_CLI_VERSION}/agy_cli_linux_x64.tar.gz" \
       -o /tmp/agy-cli.tar.gz; \
-    echo "\${ANTIGRAVITY_CLI_SHA256}  /tmp/agy-cli.tar.gz" | sha256sum -c -; \
+    echo "${ANTIGRAVITY_CLI_SHA256}  /tmp/agy-cli.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/agy-cli.tar.gz -C /tmp antigravity; \
     install -m 0755 /tmp/antigravity /usr/local/bin/agy; \
-    /usr/local/bin/agy --version | grep -F "\${ANTIGRAVITY_CLI_VERSION}"; \
+    /usr/local/bin/agy --version | grep -F "${ANTIGRAVITY_CLI_VERSION}"; \
     rm -f /tmp/agy-cli.tar.gz /tmp/antigravity
 RUN mkdir -p /paperclip \
     && chown -R node:node /app /paperclip /wrapper
