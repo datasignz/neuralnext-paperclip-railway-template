@@ -47,6 +47,8 @@ RUN corepack enable
 WORKDIR /app
 COPY --from=paperclip-build /paperclip /app
 COPY google-antigravity-adapter /app/extensions/google-antigravity-adapter
+RUN mkdir -p /app/extensions/google-antigravity-adapter/node_modules/@paperclipai \
+    && ln -s /app/packages/adapter-utils /app/extensions/google-antigravity-adapter/node_modules/@paperclipai/adapter-utils
 
 WORKDIR /wrapper
 COPY package.json /wrapper/package.json
