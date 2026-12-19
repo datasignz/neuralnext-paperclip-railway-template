@@ -15,6 +15,29 @@ function mergeSettings(base, overlay) {
   return merged;
 }
 
+export function stripNestedGeminiSandboxArgs(args) {
+  const stripped = [];
+  const valueOptions = new Set(["--prompt", "-p", "--model", "--approval-mode"]);
+  const sandboxValues = new Set(["none", "false", "true", "docker", "podman", "seatbelt", "lxc", "runsc"]);
+
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (valueOptions.has(arg)) {
+      stripped.push(arg);
+      if (index + 1 < args.length) stripped.push(args[++index]);
+      continue;
+    }
+    if (arg === "--sandbox" || arg === "-s") {
+      if (sandboxValues.has(args[index + 1])) index += 1;
+      continue;
+    }
+    if (arg.startsWith("--sandbox=")) continue;
+    stripped.push(arg);
+  }
+
+  return stripped;
+}
+
 export async function prepareGeminiMcpSettings(env, fileSystem = fs) {
   const systemSettingsPath = env.GEMINI_CLI_SYSTEM_SETTINGS_PATH;
   if (!systemSettingsPath) return null;
@@ -49,7 +72,7 @@ export async function prepareGeminiMcpSettings(env, fileSystem = fs) {
   await fileSystem.mkdir(path.dirname(userSettingsPath), { recursive: true, mode: 0o700 });
   await fileSystem.writeFile(
     userSettingsPath,
-    `${JSON.stringify(mergeSettings(userSettings, paperclipSettings), null, 2)}\n`,
+    JSON.stringify(mergeSettings(userSettings, paperclipSettings), null, 2) + "\n",
     { mode: 0o600 },
   );
   await fileSystem.chmod(userSettingsPath, 0o600);
@@ -57,4 +80,3 @@ export async function prepareGeminiMcpSettings(env, fileSystem = fs) {
   delete env.GEMINI_CLI_SYSTEM_SETTINGS_PATH;
   return userSettingsPath;
 }
-
