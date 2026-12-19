@@ -46,6 +46,9 @@ RUN corepack enable
 
 WORKDIR /app
 COPY --from=paperclip-build /paperclip /app
+COPY google-antigravity-adapter /app/extensions/google-antigravity-adapter
+RUN mkdir -p /app/extensions/google-antigravity-adapter/node_modules/@paperclipai \
+    && ln -s /app/packages/adapter-utils /app/extensions/google-antigravity-adapter/node_modules/@paperclipai/adapter-utils
 
 WORKDIR /wrapper
 COPY package.json /wrapper/package.json
@@ -53,6 +56,7 @@ RUN npm install --omit=dev && npm cache clean --force
 COPY src /wrapper/src
 COPY scripts/entrypoint.sh /wrapper/entrypoint.sh
 COPY scripts/bootstrap-ceo.mjs /wrapper/template/bootstrap-ceo.mjs
+COPY scripts/register-google-antigravity-adapter.mjs /wrapper/scripts/register-google-antigravity-adapter.mjs
 RUN chmod +x /wrapper/entrypoint.sh
 
 # Optional local adapters/tools parity with upstream Dockerfile.
@@ -64,6 +68,21 @@ RUN npm install --global --omit=dev \
     opencode-ai@1.18.32 \
     @google/gemini-cli@0.60.0
 RUN npm install --global --omit=dev tsx@4.23.15
+
+# Google Antigravity CLI for the staging ACP adapter. Pin the official Linux x64
+# release and its GitHub-provided SHA-256 so rebuilds do not drift.
+ARG ANTIGRAVITY_CLI_VERSION=1.5.31
+ARG ANTIGRAVITY_CLI_SHA256=5aa8b7ef5fe9c5d008bfceeb9db6ad9519f5a4be4b32d15711e5991e9138d076
+ENV AGY_CLI_DISABLE_AUTO_UPDATE=true
+RUN set -eux; \
+    curl --fail --silent --show-error --location --retry 2 --connect-timeout 15 --max-time 180 \
+      "https://github.com/google-antigravity/antigravity-cli/releases/download/${ANTIGRAVITY_CLI_VERSION}/agy_cli_linux_x64.tar.gz" \
+      -o /tmp/agy-cli.tar.gz; \
+    echo "${ANTIGRAVITY_CLI_SHA256}  /tmp/agy-cli.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/agy-cli.tar.gz -C /tmp antigravity; \
+    install -m 0755 /tmp/antigravity /usr/local/bin/agy; \
+    /usr/local/bin/agy --version | grep -F "${ANTIGRAVITY_CLI_VERSION}"; \
+    rm -f /tmp/agy-cli.tar.gz /tmp/antigravity
 RUN mkdir -p /paperclip \
     && chown -R node:node /app /paperclip /wrapper
 
