@@ -8,11 +8,14 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
 
-ARG PAPERCLIP_REPO=https://github.com/paperclipai/paperclip.git
-ARG PAPERCLIP_REF=v2026.722.0
+# Gemini CLI MCP bridge fix, verified with an assigned staging task.
+ARG PAPERCLIP_REPO=https://github.com/datasignz/paperclip.git
+ARG PAPERCLIP_REF=codex/gemini-cli-mcp-v722
+ARG PAPERCLIP_COMMIT=df296b2f2b6d951c8bd54bc8d93ddd10aa84231a
 
 WORKDIR /paperclip
-RUN git clone --depth 1 --branch "${PAPERCLIP_REF}" "${PAPERCLIP_REPO}" .
+RUN git clone --depth 1 --branch "${PAPERCLIP_REF}" "${PAPERCLIP_REPO}" . \
+    && test "$(git rev-parse HEAD)" = "${PAPERCLIP_COMMIT}"
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @paperclipai/ui build
 RUN pnpm --filter @paperclipai/plugin-sdk build
