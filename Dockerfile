@@ -10,10 +10,12 @@ RUN corepack enable
 
 # Staging build target: tested NeuralNext Gemini MCP adapter fork.
 ARG PAPERCLIP_REPO=https://github.com/datasignz/paperclip.git
-ARG PAPERCLIP_REF=codex/gemini-cli-mcp-v722
+ARG PAPERCLIP_REF=codex/gemini-mcp-private-settings
+ARG PAPERCLIP_COMMIT=81d004fee5e2880bad179fe341b813ca7daf9771
 
 WORKDIR /paperclip
-RUN git clone --depth 1 --branch "${PAPERCLIP_REF}" "${PAPERCLIP_REPO}" .
+RUN git clone --depth 1 --branch "${PAPERCLIP_REF}" "${PAPERCLIP_REPO}" . \
+    && test "$(git rev-parse HEAD)" = "${PAPERCLIP_COMMIT}"
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @paperclipai/ui build
 RUN pnpm --filter @paperclipai/plugin-sdk build
