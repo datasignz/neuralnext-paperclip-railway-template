@@ -10,8 +10,8 @@ RUN corepack enable
 
 # Gemini CLI MCP bridge fix, verified with an assigned staging task.
 ARG PAPERCLIP_REPO=https://github.com/datasignz/paperclip.git
-ARG PAPERCLIP_REF=codex/gemini-cli-mcp-v722
-ARG PAPERCLIP_COMMIT=df296b2f2b6d951c8bd54bc8d93ddd10aa84231a
+ARG PAPERCLIP_REF=codex/gemini-mcp-private-settings
+ARG PAPERCLIP_COMMIT=81d004fee5e2880bad179fe341b813ca7daf9771
 
 WORKDIR /paperclip
 RUN git clone --depth 1 --branch "${PAPERCLIP_REF}" "${PAPERCLIP_REPO}" . \
