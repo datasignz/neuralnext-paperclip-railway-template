@@ -11,7 +11,7 @@ RUN corepack enable
 # Staging build target: tested NeuralNext Gemini MCP adapter fork.
 ARG PAPERCLIP_REPO=https://github.com/datasignz/paperclip.git
 ARG PAPERCLIP_REF=codex/cloudflare-workspace-archive-read
-ARG PAPERCLIP_COMMIT=1cbdd3df7744bf525c742e18815f9d00ddeae052
+ARG PAPERCLIP_COMMIT=b4fd06778f2f83bf989f09dda53fcdf91755933c
 
 WORKDIR /paperclip
 RUN git clone --depth 1 --branch "${PAPERCLIP_REF}" "${PAPERCLIP_REPO}" . \
