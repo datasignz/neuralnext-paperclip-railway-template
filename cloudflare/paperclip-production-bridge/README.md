@@ -10,3 +10,5 @@ This is the isolated production deployment of Paperclip's Cloudflare Sandbox bri
 - Keep `keepAlive=false` and `reuseLease=false` for the single approved production task.
 
 Source is copied from the reviewed staging bridge implementation and deployed independently with this production-only Worker name and Durable Object namespace.
+
+Cloudflare build root: `cloudflare/paperclip-production-bridge`. The production Worker must be built from this branch, not the default branch.
