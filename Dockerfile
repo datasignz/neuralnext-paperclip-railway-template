@@ -11,11 +11,12 @@ RUN corepack enable
 # Staging build target: tested NeuralNext Gemini MCP adapter fork.
 ARG PAPERCLIP_REPO=https://github.com/datasignz/paperclip.git
 ARG PAPERCLIP_REF=codex/staging-low-trust-secret-binding-editor-20261222
-ARG PAPERCLIP_COMMIT=ef9d3bdd57240780226e6acef3398f0d12141876
+ARG PAPERCLIP_COMMIT=54da22bce2f04f434648916ab5ca4a68d8b793c8
 
 WORKDIR /paperclip
 RUN git clone --depth 1 --branch "${PAPERCLIP_REF}" "${PAPERCLIP_REPO}" . \
     && test "$(git rev-parse HEAD)" = "${PAPERCLIP_COMMIT}"
+RUN git apply patches/neuralnext-engage-staging-fixes.patch
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @paperclipai/ui build
 RUN pnpm --filter @paperclipai/plugin-sdk build
