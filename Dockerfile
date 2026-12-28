@@ -17,6 +17,8 @@ WORKDIR /paperclip
 RUN git clone --depth 1 --branch "${PAPERCLIP_REF}" "${PAPERCLIP_REPO}" . \
     && test "$(git rev-parse HEAD)" = "${PAPERCLIP_COMMIT}"
 RUN git apply patches/neuralnext-engage-staging-fixes.patch
+COPY patches/gemini-local-api-bridge.patch /tmp/gemini-local-api-bridge.patch
+RUN git apply /tmp/gemini-local-api-bridge.patch
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @paperclipai/ui build
 RUN pnpm --filter @paperclipai/plugin-sdk build

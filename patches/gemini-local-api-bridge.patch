@@ -1,0 +1,103 @@
+diff --git a/packages/adapters/gemini-local/src/server/execute.ts b/packages/adapters/gemini-local/src/server/execute.ts
+--- a/packages/adapters/gemini-local/src/server/execute.ts
++++ b/packages/adapters/gemini-local/src/server/execute.ts
+@@ -115,20 +115,28 @@
+   ].join("\n");
+ }
+ 
+-function renderApiAccessNote(env: Record<string, string>): string {
+-  if (!hasNonEmptyEnvValue(env, "PAPERCLIP_API_URL") || !hasNonEmptyEnvValue(env, "PAPERCLIP_API_KEY")) return "";
+-  return [
+-    "Paperclip API access note:",
+-    "Use run_shell_command with curl to make Paperclip API requests.",
+-    "GET example:",
+-    `  run_shell_command({ command: "curl -s -H \\"Authorization: Bearer $PAPERCLIP_API_KEY\\" \\"$PAPERCLIP_API_URL/api/agents/me\\"" })`,
+-    "POST/PATCH example:",
+-    `  run_shell_command({ command: "curl -s -X POST -H \\"Authorization: Bearer $PAPERCLIP_API_KEY\\" -H 'Content-Type: application/json' -H \\"X-Paperclip-Run-Id: $PAPERCLIP_RUN_ID\\" -d '{...}' \\"$PAPERCLIP_API_URL/api/issues/{id}/checkout\\"" })`,
+-    "",
+-    "",
+-  ].join("\n");
+-}
+-
++function renderApiAccessNote(env: Record<string, string>): string {
++  if (!hasNonEmptyEnvValue(env, "PAPERCLIP_API_KEY")) return "";
++  const hasRunLocalBridge = hasNonEmptyEnvValue(env, "PAPERCLIP_LISTEN_PORT");
++  if (!hasRunLocalBridge && !hasNonEmptyEnvValue(env, "PAPERCLIP_API_URL")) return "";
++  const apiBase = hasRunLocalBridge
++    ? "http://127.0.0.1:$PAPERCLIP_LISTEN_PORT"
++    : "$PAPERCLIP_API_URL";
++  return [
++    "Paperclip API access note:",
++    hasRunLocalBridge
++      ? "Use the run-local Paperclip API bridge for all API requests. Do not send PAPERCLIP_API_KEY to PAPERCLIP_API_URL or any other host."
++      : "Use PAPERCLIP_API_URL only for this Paperclip instance when no run-local bridge is available.",
++    "Use run_shell_command with curl to make Paperclip API requests.",
++    "GET example:",
++    `  run_shell_command({ command: "curl -s -H \\"Authorization: Bearer $PAPERCLIP_API_KEY\\" \\"${apiBase}/api/agents/me\\"" })`,
++    "POST/PATCH example:",
++    `  run_shell_command({ command: "curl -s -X POST -H \\"Authorization: Bearer $PAPERCLIP_API_KEY\\" -H 'Content-Type: application/json' -H \\"X-Paperclip-Run-Id: $PAPERCLIP_RUN_ID\\" -d '{...}' \\"${apiBase}/api/issues/{id}/checkout\\"" })`,
++    "",
++    "",
++  ].join("\n");
++}
++
+ function geminiSkillsHome(): string {
+   return path.join(os.homedir(), ".gemini", "skills");
+ }
+diff --git a/packages/adapters/gemini-local/src/server/execute.remote.test.ts b/packages/adapters/gemini-local/src/server/execute.remote.test.ts
+--- a/packages/adapters/gemini-local/src/server/execute.remote.test.ts
++++ b/packages/adapters/gemini-local/src/server/execute.remote.test.ts
+@@ -43,8 +43,9 @@
+   syncDirectoryToSsh: vi.fn(async () => undefined),
+   startAdapterExecutionTargetPaperclipBridge: vi.fn(async () => ({
+     env: {
+-      PAPERCLIP_API_URL: "http://127.0.0.1:4310",
+-      PAPERCLIP_API_KEY: "bridge-token",
++      PAPERCLIP_API_URL: "http://127.0.0.1:4310",
++      PAPERCLIP_LISTEN_PORT: "4310",
++      PAPERCLIP_API_KEY: "bridge-token",
+       PAPERCLIP_API_BRIDGE_MODE: "queue_v1",
+     },
+     stop: async () => {},
+@@ -106,8 +107,10 @@
+     const workspaceDir = path.join(rootDir, "workspace");
+     const alternateWorkspaceDir = path.join(rootDir, "workspace-other");
+     const managedRemoteWorkspace = "/remote/workspace/.paperclip-runtime/runs/run-1/workspace";
+-    await mkdir(workspaceDir, { recursive: true });
+-    await mkdir(alternateWorkspaceDir, { recursive: true });
++    await mkdir(workspaceDir, { recursive: true });
++    await mkdir(alternateWorkspaceDir, { recursive: true });
++
++    let invocationPrompt = "";
+ 
+     const result = await execute({
+       runId: "run-1",
+@@ -163,8 +166,11 @@
+           strictHostKeyChecking: true,
+         },
+       },
+-      onLog: async () => {},
+-    });
++      onLog: async () => {},
++      onMeta: async (meta) => {
++        invocationPrompt = meta.prompt ?? "";
++      },
++    });
+ 
+     expect(result.sessionParams).toMatchObject({
+       sessionId: "gemini-session-1",
+@@ -218,8 +224,12 @@
+         repoRef: "feature/other",
+       },
+     ]);
+-    expect(call?.[3].env.PAPERCLIP_API_URL).toBe("http://127.0.0.1:4310");
+-    expect(call?.[3].env.PAPERCLIP_API_BRIDGE_MODE).toBe("queue_v1");
++    expect(call?.[3].env.PAPERCLIP_API_URL).toBe("http://127.0.0.1:4310");
++    expect(call?.[3].env.PAPERCLIP_LISTEN_PORT).toBe("4310");
++    expect(call?.[3].env.PAPERCLIP_API_BRIDGE_MODE).toBe("queue_v1");
++    expect(invocationPrompt).toContain("http://127.0.0.1:$PAPERCLIP_LISTEN_PORT/api/agents/me");
++    expect(invocationPrompt).toContain("Do not send PAPERCLIP_API_KEY to PAPERCLIP_API_URL or any other host.");
++    expect(invocationPrompt).not.toContain("$PAPERCLIP_API_URL/api/agents/me");
+     expect(call?.[3].env.GEMINI_CLI_TRUST_WORKSPACE).toBe("true");
+     expect(call?.[3].env.TERM).toBe("xterm-256color");
+     expect(call?.[3].env.COLORTERM).toBe("truecolor");
