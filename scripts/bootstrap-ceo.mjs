@@ -35,16 +35,9 @@ async function main() {
       ["instance_admin"],
     );
     const adminCount = adminResult.rows[0]?.count ?? 0;
-    const allowExistingAdminRecovery =
-      process.env.PAPERCLIP_BOOTSTRAP_ALLOW_EXISTING_ADMIN === "true";
-    if (adminCount > 0 && !allowExistingAdminRecovery) {
+    if (adminCount > 0) {
       console.log("[bootstrap] skipped: instance admin already exists.");
       return;
-    }
-    if (adminCount > 0) {
-      console.log(
-        "[bootstrap] issuing a staging recovery invite while an instance admin exists.",
-      );
     }
 
     await client.query(
