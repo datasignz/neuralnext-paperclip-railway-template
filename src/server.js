@@ -156,13 +156,6 @@ function setupHtml() {
           <p class="muted" style="margin:8px 0 0 0;font-size:13px;">Set PAPERCLIP_BOOTSTRAP_TOKEN on this staging Paperclip service, then enter it here. This page does not save the token.</p>
         </div>
         <div class="row"><button id="bootstrap" type="button">Generate admin invite URL</button></div>
-        ${process.env.PAPERCLIP_ADMIN_RECOVERY_ENABLED === "true" ? `
-        <div class="row">
-          <p class="muted" style="margin:0 0 8px 0;font-size:13px;">One-time staging recovery: grant instance admin to the signed-in account in this browser. Existing admins stay unchanged.</p>
-          <button id="adminRecovery" type="button">Grant admin to this signed-in account</button>
-          <pre id="adminRecoveryOutput" style="margin-top:10px; display:none;">-</pre>
-        </div>
-        ` : ""}
         <div class="row" id="inviteRow" style="display:none;">
           <div class="label">Invite URL</div>
           <a id="invite" href="#" target="_blank" rel="noopener" class="invite-link block"></a>
@@ -183,8 +176,6 @@ function setupHtml() {
       const inviteRow = document.getElementById("inviteRow");
       const button = document.getElementById("bootstrap");
       const bootstrapTokenEl = document.getElementById("bootstrapToken");
-      const adminRecoveryBtn = document.getElementById("adminRecovery");
-      const adminRecoveryOutput = document.getElementById("adminRecoveryOutput");
       const codexBtn = document.getElementById("codexLogin");
       const codexButtonRow = document.getElementById("codexButtonRow");
       const codexOutput = document.getElementById("codexOutput");
@@ -292,34 +283,6 @@ function setupHtml() {
         }
       };
 
-      if (adminRecoveryBtn && adminRecoveryOutput) {
-        adminRecoveryBtn.onclick = async () => {
-          const bootstrapToken = bootstrapTokenEl.value.trim();
-          if (!bootstrapToken) {
-            adminRecoveryOutput.style.display = "block";
-            adminRecoveryOutput.textContent = "Enter the staging setup token first.";
-            return;
-          }
-          adminRecoveryBtn.disabled = true;
-          adminRecoveryOutput.style.display = "block";
-          adminRecoveryOutput.textContent = "Granting admin access to this signed-in account...";
-          try {
-            const res = await fetch("/setup/api/admin-recovery", {
-              method: "POST",
-              cache: "no-store",
-              headers: { "x-paperclip-bootstrap-token": bootstrapToken },
-            });
-            const result = await res.json();
-            adminRecoveryOutput.textContent = result.output || "Recovery request finished.";
-          } catch {
-            adminRecoveryOutput.textContent = "Recovery request failed. Check staging service health.";
-          } finally {
-            bootstrapTokenEl.value = "";
-            adminRecoveryBtn.disabled = false;
-          }
-        };
-      }
-
       codexBtn.onclick = async () => {
         codexBtn.disabled = true;
         codexOutput.style.display = "block";
@@ -380,76 +343,6 @@ function runBootstrap(baseUrl) {
       });
     });
   });
-}
-
-async function grantCurrentSessionAdmin(req) {
-  const cookie = req.get("cookie") ?? "";
-  const origin = req.get("origin") ?? "";
-  let expectedOrigin;
-  try {
-    expectedOrigin = new URL(buildBaseUrl(req)).origin;
-  } catch {
-    return { status: 503, output: "Staging public URL is not configured." };
-  }
-  if (!cookie || origin !== expectedOrigin) {
-    return { status: 401, output: "An active sign-in on this staging Paperclip page is required." };
-  }
-
-  let sessionResponse;
-  try {
-    sessionResponse = await fetch(`${PAPERCLIP_TARGET}/api/auth/get-session`, {
-      headers: { cookie, origin },
-    });
-  } catch {
-    return { status: 503, output: "Paperclip session verification is unavailable." };
-  }
-  if (!sessionResponse.ok) {
-    return { status: 401, output: "Paperclip could not verify the current sign-in." };
-  }
-  let session;
-  try {
-    session = await sessionResponse.json();
-  } catch {
-    return { status: 401, output: "Paperclip returned an invalid session response." };
-  }
-  const userId = typeof session?.user?.id === "string" ? session.user.id : "";
-  if (!userId) {
-    return { status: 401, output: "Sign in to the staging Paperclip account first." };
-  }
-
-  const dbUrl = process.env.DATABASE_URL?.trim();
-  if (!dbUrl) {
-    return { status: 503, output: "The staging database is not configured." };
-  }
-  const client = new Client({ connectionString: dbUrl });
-  try {
-    await client.connect();
-    await client.query("BEGIN");
-    const user = await client.query('SELECT id FROM "user" WHERE id = $1', [userId]);
-    if (user.rowCount !== 1) {
-      await client.query("ROLLBACK");
-      return { status: 401, output: "The signed-in Paperclip user was not found in the staging database." };
-    }
-    const grant = await client.query(
-      `INSERT INTO instance_user_roles (user_id, role)
-       VALUES ($1, 'instance_admin')
-       ON CONFLICT (user_id, role) DO NOTHING
-       RETURNING id`,
-      [userId],
-    );
-    await client.query("COMMIT");
-    return {
-      status: 200,
-      output: grant.rowCount
-        ? "Instance admin access granted to the signed-in staging account. Existing admins were left unchanged."
-        : "The signed-in staging account already has instance admin access.",
-    };
-  } catch {
-    await client.query("ROLLBACK").catch(() => undefined);
-    return { status: 500, output: "The staging database role grant failed; no success was confirmed." };
-  } finally {
-    await client.end().catch(() => undefined);
-  }
 }
 
 function runCodexLogin() {
@@ -542,31 +435,6 @@ app.post("/setup/api/bootstrap", async (req, res) => {
   const baseUrl = buildBaseUrl(req);
   const result = await runBootstrap(baseUrl);
   res.status(result.ok ? 200 : 500).json(result);
-});
-
-app.post("/setup/api/admin-recovery", async (req, res) => {
-  if (process.env.PAPERCLIP_ADMIN_RECOVERY_ENABLED !== "true") {
-    res.status(404).json({ ok: false, output: "Staging recovery is disabled." });
-    return;
-  }
-  const expected = process.env.PAPERCLIP_BOOTSTRAP_TOKEN?.trim();
-  const supplied = req.get("x-paperclip-bootstrap-token")?.trim() ?? "";
-  if (!expected) {
-    res.status(503).json({ ok: false, output: "Staging recovery is not configured." });
-    return;
-  }
-  const expectedBytes = Buffer.from(expected, "utf8");
-  const suppliedBytes = Buffer.from(supplied, "utf8");
-  const authorized =
-    suppliedBytes.length === expectedBytes.length &&
-    timingSafeEqual(suppliedBytes, expectedBytes);
-  if (!authorized) {
-    res.status(403).json({ ok: false, output: "Staging setup token was not accepted." });
-    return;
-  }
-  res.set("Cache-Control", "no-store");
-  const result = await grantCurrentSessionAdmin(req);
-  res.status(result.status).json({ ok: result.status === 200, output: result.output });
 });
 
 function getCodexStatus() {
