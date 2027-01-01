@@ -101,3 +101,77 @@ diff --git a/packages/adapters/gemini-local/src/server/execute.remote.test.ts b/
      expect(call?.[3].env.GEMINI_CLI_TRUST_WORKSPACE).toBe("true");
      expect(call?.[3].env.TERM).toBe("xterm-256color");
      expect(call?.[3].env.COLORTERM).toBe("truecolor");
+
+diff --git a/server/src/services/environment-config.ts b/server/src/services/environment-config.ts
+index 054224d..6ee22b2 100644
+--- a/server/src/services/environment-config.ts
++++ b/server/src/services/environment-config.ts
+@@ -238,6 +238,23 @@ async function persistConfigSecretRefs(input: {
+   return nextConfig;
+ }
+ 
++function normalizeConfigSecretRefBindings(
++  config: Record<string, unknown>,
++  schema: Record<string, unknown> | null,
++): Record<string, unknown> {
++  let nextConfig = { ...config };
++  for (const path of collectSecretRefPaths(schema)) {
++    const value = readConfigValueAtPath(nextConfig, path);
++    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
++    const binding = value as { type?: unknown; secretId?: unknown };
++    if (binding.type !== "secret_ref" || typeof binding.secretId !== "string") continue;
++    const secretId = binding.secretId.trim();
++    if (!isUuidSecretRef(secretId)) continue;
++    nextConfig = writeConfigValueAtPath(nextConfig, path, secretId);
++  }
++  return nextConfig;
++}
++
+ async function resolveConfigSecretRefsForRuntime(input: {
+   db: Db;
+   companyId: string;
+@@ -511,12 +528,27 @@ export async function normalizeEnvironmentConfigForPersistence(input: {
+     if (!input.pluginWorkerManager) {
+       throw unprocessable("Sandbox provider config validation requires a running plugin worker manager.");
+     }
++    const providerSchema = await getSandboxProviderConfigSchema(input.db, parsed.data.provider);
++    const configForValidation = normalizeConfigSecretRefBindings(
++      stripSandboxProviderEnvelope(parsed.data),
++      providerSchema,
++    );
+     const validated = await validatePluginSandboxProviderConfig({
+       db: input.db,
+       workerManager: input.pluginWorkerManager,
+       provider: parsed.data.provider,
+-      config: stripSandboxProviderEnvelope(parsed.data),
++      config: configForValidation,
+     });
++    const validatedSchema =
++      validated.driver.configSchema &&
++      typeof validated.driver.configSchema === "object" &&
++      !Array.isArray(validated.driver.configSchema)
++        ? validated.driver.configSchema as Record<string, unknown>
++        : providerSchema;
++    const normalizedConfig = normalizeConfigSecretRefBindings(
++      validated.normalizedConfig,
++      validatedSchema,
++    );
+     return await persistConfigSecretRefs({
+       db: input.db,
+       companyId: input.companyId,
+@@ -525,12 +557,9 @@ export async function normalizeEnvironmentConfigForPersistence(input: {
+       secretProvider: input.secretProvider,
+       config: {
+         provider: parsed.data.provider,
+-        ...validated.normalizedConfig,
++        ...normalizedConfig,
+       },
+-      schema:
+-        validated.driver.configSchema && typeof validated.driver.configSchema === "object" && !Array.isArray(validated.driver.configSchema)
+-          ? validated.driver.configSchema as Record<string, unknown>
+-          : null,
++      schema: validatedSchema,
+       actor: input.actor,
+     });
+   }
+
